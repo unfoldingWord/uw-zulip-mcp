@@ -10,7 +10,9 @@
 # for every dependency, so the frozen lockfile installs cleanly.
 FROM cgr.dev/chainguard/wolfi-base:latest AS build
 
-RUN apk add --no-cache python-3.13 py3.13-pip uv
+# Upgrade the base packages first so the image never ships stale (CVE)
+# packages, even when the wolfi-base tag itself is a few days old.
+RUN apk upgrade --no-cache && apk add --no-cache python-3.13 py3.13-pip uv
 
 WORKDIR /app
 
@@ -42,7 +44,7 @@ RUN uv sync --frozen --no-dev
 # build toolchain — matching the interpreter path the venv was built against.
 FROM cgr.dev/chainguard/wolfi-base:latest AS prod
 
-RUN apk add --no-cache python-3.13
+RUN apk upgrade --no-cache && apk add --no-cache python-3.13
 
 # Create the working directory owned by the non-root user so the server can
 # write its project-local state (e.g. the .mcp/ DuckDB dir) at runtime.

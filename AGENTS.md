@@ -3,7 +3,7 @@
 Single source of truth for working in this repository. `CLAUDE.md` is a link to
 this file, so guidance stays in one place for every assistant and contributor.
 
-## Current Status (v0.11.0)
+## Current Status (v0.11.1)
 
 **Distribution**: Docker image `unfoldingword/zulipchat-mcp` on Docker Hub (`latest` = develop, `stable` = latest release). Local/dev run from source: `uvx --from git+https://github.com/akougkas/zulipchat-mcp.git zulipchat-mcp`. This fork does not publish to PyPI.
 
@@ -37,7 +37,7 @@ Tests use `from src.zulipchat_mcp.*` because pytest runs with the repo root on `
 - `uvx zulipchat-mcp` — quick run via the uvx shim.
 - `uv run pytest -q` — run tests. Use `-m "not slow and not integration"` to skip long tests; `--cov=src` for coverage. Gate is 60%.
 - `uv run ruff format` — format; `uv run ruff check .` — lint; `uv run mypy src` — type-check.
-- Optional security checks: `uv run bandit -q -r src` and `uv run safety check`.
+- Optional security checks: `uv run bandit -q -r src` and `uvx pip-audit` (dependency CVE scan).
 - Quick connection check:
   ```bash
   uv run python -c "from zulipchat_mcp.config import ConfigManager; from zulipchat_mcp.core.client import ZulipClientWrapper; c = ZulipClientWrapper(ConfigManager()); print('Connected:', c.identity_name)"
@@ -142,7 +142,7 @@ If a session is not bound, these skills stop and explain rather than calling MCP
 - Do not commit secrets. Use `.env` (gitignored). Common vars: `ZULIP_EMAIL`, `ZULIP_API_KEY`, `ZULIP_SITE` (plus optional `ZULIP_BOT_EMAIL`, `ZULIP_BOT_API_KEY`).
 - Prefer CLI flags for credentials in MCP clients. Administrative/destructive tools are not exposed to AI clients by default.
 - Message listener startup is lazy; `--enable-listener` starts it eagerly for backward compatibility.
-- Optional checks before release: `uv run bandit -q -r src` and `uv run safety check`.
+- Optional checks before release: `uv run bandit -q -r src` and `uvx pip-audit` (dependency CVE scan).
 
 ## Common Issues
 - **DuckDB lock after unclean shutdown**: stale-lock recovery shipped in commit `3db725a`. If you still hit "Database is locked by another process", ensure no zombie `zulipchat-mcp` process holds `.mcp/zulipchat/zulipchat.duckdb`.

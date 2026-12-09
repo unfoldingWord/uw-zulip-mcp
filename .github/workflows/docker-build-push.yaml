@@ -50,5 +50,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Always pull the newest base image and never reuse cached layers.
+          # The base is a rolling `:latest` tag: a cached `apk` layer would
+          # keep old, vulnerable packages in the image after fixes are out.
+          pull: true
+          no-cache: true

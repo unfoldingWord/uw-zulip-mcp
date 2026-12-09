@@ -2,6 +2,15 @@
 
 All notable changes to ZulipChat MCP are documented in this file.
 
+## [0.11.1] - 2026-12-09
+
+### Security
+- **Updated all locked dependencies to fix known CVEs** (about 110 advisories in authlib, certifi, dnspython, fastmcp, filelock, joserfc, mcp, nltk, opentelemetry-api, pyjwt and urllib3). FastMCP stays on 3.x (now 3.4.13). Notable upgrades: `anthropic` 1.x → 2.x (pulled in by the `fastmcp[anthropic]` extra) and `duckdb` 1.5 → 2.0 on Python 3.11+.
+- **The Docker image no longer ships stale OS packages.** Both stages now run `apk upgrade`, and the image workflow always pulls the newest base image and builds without the layer cache. Before, a cached `apk` layer could keep old, vulnerable packages even after fixes were released.
+
+### Changed
+- Removed the `safety` dev dependency. Its latest release pins `filelock<4`, which blocks the `filelock` CVE fixes. Use `uvx pip-audit` for dependency CVE scans instead.
+
 ## [0.11.0] - 2026-10-13
 
 ### Changed
