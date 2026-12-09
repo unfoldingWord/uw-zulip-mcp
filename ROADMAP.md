@@ -1,6 +1,14 @@
 # Roadmap
 
-## v0.11.0 (Current)
+## v0.11.1 (Current)
+
+Released 2026-12-09 — Docker image `unfoldingword/zulipchat-mcp`
+
+**Highlights:**
+- Security update: all dependencies refreshed to fix known CVEs (FastMCP 3.4.13)
+- Docker image always built from a fresh base, with `apk upgrade`, so it no longer ships stale OS packages
+
+## v0.11.0
 
 Released 2026-10-13 — Docker image `unfoldingword/zulipchat-mcp`
 

@@ -2,7 +2,7 @@
 
 All notable changes to ZulipChat MCP are documented in this file.
 
-## [Unreleased]
+## [0.11.1] - 2026-12-09
 
 ### Security
 - **Updated all locked dependencies to fix known CVEs** (about 110 advisories in authlib, certifi, dnspython, fastmcp, filelock, joserfc, mcp, nltk, opentelemetry-api, pyjwt and urllib3). FastMCP stays on 3.x (now 3.4.13). Notable upgrades: `anthropic` 1.x → 2.x (pulled in by the `fastmcp[anthropic]` extra) and `duckdb` 1.5 → 2.0 on Python 3.11+.
