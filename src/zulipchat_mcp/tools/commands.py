@@ -9,6 +9,7 @@ import asyncio
 import json
 import threading
 from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
 from typing import Any
 
 from ..config import get_config_manager
@@ -82,8 +83,126 @@ def _get_command_format_example(cmd_type: str = "send_message") -> dict[str, Any
             "type": "wait_for_response",
             "params": {"request_id_key": "request_id"},
         },
+        "conditional_action": {
+            "type": "conditional_action",
+            "params": {
+                "condition": {"key": "search_results", "op": "len_gt", "value": 0},
+                "true_action": {"type": "send_message", "params": {"...": "..."}},
+                "false_action": None,
+            },
+        },
     }
     return examples.get(cmd_type, examples["send_message"])
+
+
+# Operators for structured conditions. A condition only reads one top-level key
+# from the chain context: no expressions, attribute access or indexing.
+_CONDITION_OPS_NO_VALUE = frozenset({"exists", "not_exists"})
+_CONDITION_OPS_WITH_VALUE = frozenset(
+    {"equals", "not_equals", "contains", "len_gt", "len_eq"}
+)
+CONDITION_OPS = _CONDITION_OPS_NO_VALUE | _CONDITION_OPS_WITH_VALUE
+_CONDITION_FIELDS = frozenset({"key", "op", "value"})
+
+
+def _condition_format_help() -> str:
+    example = _get_command_format_example("conditional_action")["params"]["condition"]
+    return (
+        "Expected a condition object like "
+        f"{json.dumps(example)}. Supported ops: {', '.join(sorted(CONDITION_OPS))}."
+    )
+
+
+@dataclass(frozen=True)
+class StructuredCondition:
+    """A safe, declarative condition checked against the chain context.
+
+    Replaces the old free-text Python expression (which used ``eval()`` and
+    allowed code execution).
+    """
+
+    key: str
+    op: str
+    value: Any = None
+
+    @classmethod
+    def parse(cls, raw: Any) -> "StructuredCondition":
+        """Validate a condition dict and build a StructuredCondition.
+
+        Raises:
+            ValueError: If the condition is not a dict in the supported format.
+        """
+        if isinstance(raw, str):
+            raise ValueError(
+                "String conditions (Python expressions) are no longer supported. "
+                + _condition_format_help()
+            )
+        if not isinstance(raw, dict):
+            raise ValueError("Condition is required. " + _condition_format_help())
+
+        unknown = set(raw) - _CONDITION_FIELDS
+        if unknown:
+            raise ValueError(
+                f"Unknown condition field(s): {', '.join(sorted(unknown))}. "
+                + _condition_format_help()
+            )
+
+        key = raw.get("key")
+        if not isinstance(key, str) or not key:
+            raise ValueError(
+                "Condition 'key' must be a non-empty string. "
+                + _condition_format_help()
+            )
+
+        op = raw.get("op")
+        if op not in CONDITION_OPS:
+            raise ValueError(
+                f"Unknown condition op {op!r}. " + _condition_format_help()
+            )
+
+        if op in _CONDITION_OPS_WITH_VALUE and "value" not in raw:
+            raise ValueError(
+                f"Condition op {op!r} needs a 'value'. " + _condition_format_help()
+            )
+
+        value = raw.get("value")
+        if op in ("len_gt", "len_eq") and (
+            isinstance(value, bool) or not isinstance(value, int) or value < 0
+        ):
+            raise ValueError(
+                f"Condition op {op!r} needs a non-negative integer 'value'."
+            )
+
+        return cls(key=key, op=op, value=value)
+
+    def evaluate(self, data: dict[str, Any]) -> bool:
+        """Check the condition against context data. Never runs code."""
+        present = self.key in data and data[self.key] is not None
+        actual = data.get(self.key)
+
+        if self.op == "exists":
+            return present
+        if self.op == "not_exists":
+            return not present
+        if self.op == "equals":
+            return bool(actual == self.value)
+        if self.op == "not_equals":
+            return bool(actual != self.value)
+        if self.op == "contains":
+            if isinstance(actual, str):
+                return isinstance(self.value, str) and self.value in actual
+            if isinstance(actual, (list, tuple, set, frozenset, dict)):
+                try:
+                    return self.value in actual
+                except TypeError:  # unhashable value checked against set/dict
+                    return False
+            return False
+        # len_gt / len_eq
+        if not isinstance(actual, (str, list, tuple, set, frozenset, dict)):
+            return False
+        if self.op == "len_gt":
+            return len(actual) > self.value
+        return len(actual) == self.value
 
 
 class WaitForResponseCommand(Command):
@@ -167,27 +286,26 @@ class SearchMessagesCommand(Command):
 
 
 class ConditionalActionCommand(Command):
-    """Conditional execution based on a simple Python expression evaluated against context data."""
+    """Run one of two commands based on a structured condition.
+
+    The condition is a dict ``{"key": ..., "op": ..., "value": ...}`` that
+    reads one key from the chain context (see ``StructuredCondition``).
+    """
 
     def __init__(
         self,
-        condition: str,
+        condition: dict[str, Any],
         true_command: Command,
         false_command: Command | None = None,
     ):
         super().__init__("conditional_action", "Conditional action")
-        self.condition = condition
+        # Validate up front so a bad condition fails before the chain runs.
+        self.condition = StructuredCondition.parse(condition)
         self.true_command = true_command
         self.false_command = false_command
 
     def execute(self, context: ExecutionContext, client: ZulipClientWrapper) -> Any:
-        # Evaluate condition against context data with no builtins
-        try:
-            condition_met = bool(
-                eval(self.condition, {"__builtins__": {}}, {"context": context.data})
-            )
-        except Exception as e:
-            raise ValueError(f"Invalid condition expression: {e}") from e
+        condition_met = self.condition.evaluate(context.data)
 
         if condition_met:
             return self.true_command.execute(context, client)
@@ -225,9 +343,7 @@ def build_command(cmd_dict: dict[str, Any]) -> Command:
             if params.get("false_action")
             else None
         )
-        return ConditionalActionCommand(
-            params.get("condition", "False"), true_cmd, false_cmd
-        )
+        return ConditionalActionCommand(params.get("condition"), true_cmd, false_cmd)
 
     raise ValueError(
         f"Unknown command type: '{ctype}'\n"
@@ -246,6 +362,12 @@ def execute_chain(
             Commands read values from context using key names, so populate
             this with values your commands will need.
             Example: {"search_query": "test", "message_type": "stream"}
+
+    A ``conditional_action`` takes a structured ``condition`` that reads one
+    context key, for example
+    ``{"key": "search_results", "op": "len_gt", "value": 0}``. Supported ops:
+    exists, not_exists, equals, not_equals, contains, len_gt, len_eq. Free-text
+    Python expressions are not accepted.
     """
     chain = CommandChain("mcp_chain", client=ZulipClientWrapper(get_config_manager()))
     for cmd in commands:
@@ -269,11 +391,11 @@ def list_command_types() -> list[str]:
 
 def register_command_tools(mcp: Any) -> None:
     mcp.tool(
-        description="Execute sophisticated command chains for workflow automation: supports sequential command execution with shared context, includes 4 command types (send_message, wait_for_response, search_messages, conditional_action), provides conditional branching with Python expressions, maintains execution context across commands, integrates with v0.4 tools (advanced_search adapter), handles async operations with fallback loops, and returns comprehensive execution summary with final context. Ideal for complex multi-step workflows like interactive conversations, data processing pipelines, and automated response systems."
+        description='Execute sophisticated command chains for workflow automation: supports sequential command execution with shared context, includes 4 command types (send_message, wait_for_response, search_messages, conditional_action), provides conditional branching with structured conditions (conditional_action params.condition = {"key": <context key>, "op": exists|not_exists|equals|not_equals|contains|len_gt|len_eq, "value": <optional>}), maintains execution context across commands, integrates with v0.4 tools (advanced_search adapter), handles async operations with fallback loops, and returns comprehensive execution summary with final context. Ideal for complex multi-step workflows like interactive conversations, data processing pipelines, and automated response systems.'
     )(execute_chain)
 
     mcp.tool(
-        description="List all available command types for workflow construction: returns supported command types array including send_message (Zulip messaging), wait_for_response (user input polling), search_messages (message query with v0.4 integration), and conditional_action (branching logic with Python expressions). Essential reference for building command chains with execute_chain. Each command type supports specific parameters and context integration for sophisticated workflow automation and multi-step operations."
+        description="List all available command types for workflow construction: returns supported command types array including send_message (Zulip messaging), wait_for_response (user input polling), search_messages (message query with v0.4 integration), and conditional_action (branching on a structured condition {key, op, value} over context data). Essential reference for building command chains with execute_chain. Each command type supports specific parameters and context integration for sophisticated workflow automation and multi-step operations."
     )(list_command_types)
 
 
@@ -295,6 +417,7 @@ __all__ = [
     "WaitForResponseCommand",
     "SearchMessagesCommand",
     "ConditionalActionCommand",
+    "StructuredCondition",
     # Builders and utilities
     "ChainBuilder",
     "execute_chain",
