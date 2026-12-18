@@ -51,6 +51,7 @@ zulipchat-mcp [options]
 | `--enable-listener` | Start message listener eagerly (default: lazy) |
 | `--transport MODE` | Transport: `stdio` (default), `http`, `streamable-http`, `sse` |
 | `--host HOST` | Bind address for HTTP/SSE mode (default: `127.0.0.1`) |
+| `--allow-unauthenticated-network` | Allow HTTP/SSE on a non-loopback host without an auth provider. Only behind an authenticating proxy (also `ZULIPCHAT_ALLOW_UNAUTHENTICATED=true`) |
 | `--port PORT` | Listen port for HTTP/SSE mode (default: `3000`) |
 | `--hosted` | OAuth2-only multi-user mode: clients authenticate with OAuth; the server resolves each user's Zulip API key from OpenBao/Vault ([details](hosted-authentication.md)) |
 
@@ -114,7 +115,8 @@ Full guide: [Hosted Mode & Authentication](hosted-authentication.md).
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ZULIPCHAT_HOSTED` | `false` | OAuth2-only multi-user mode: clients authenticate with OAuth; the server resolves each user's Zulip API key from OpenBao/Vault. Requires `ZULIP_SITE`, an auth provider, OpenBao, and a network transport |
-| `ZULIPCHAT_AUTH_MODE` | `none` | OAuth for the user→server hop: `google`, `oidc`, `jwt`, or `static` (dev only) |
+| `ZULIPCHAT_AUTH_MODE` | `none` | OAuth for the user→server hop: `google`, `oidc`, `jwt`, or `static` (dev only). Required for HTTP/SSE on a non-loopback host |
+| `ZULIPCHAT_ALLOW_UNAUTHENTICATED` | `false` | Allow HTTP/SSE on a non-loopback host with no auth provider. **Risky:** only behind an authenticating reverse proxy or a loopback-only port. Logs a warning |
 | `ZULIPCHAT_AUTH_CLIENT_ID` / `ZULIPCHAT_AUTH_CLIENT_SECRET` | — | OAuth client credentials (`google`, `oidc`) |
 | `ZULIPCHAT_AUTH_BASE_URL` | — | Public URL of this MCP server (`google`, `oidc`) |
 | `ZULIPCHAT_AUTH_CONFIG_URL` | — | OIDC discovery URL (`oidc`) |
@@ -280,13 +282,27 @@ claude mcp add zulipchat --url http://127.0.0.1:3000/mcp
 
 ### Docker
 
-The Docker image defaults to `http` transport bound to `0.0.0.0:3000`.
+The Docker image defaults to `http` transport bound to `0.0.0.0:3000`, so it
+needs an auth provider or the escape flag (see below). For a local, single-user
+container, publish the port on the host's loopback only:
 
 ```bash
-docker run -p 3000:3000 \
+docker run -p 127.0.0.1:3000:3000 \
   -e ZULIP_EMAIL=... -e ZULIP_API_KEY=... -e ZULIP_SITE=... \
+  -e ZULIPCHAT_ALLOW_UNAUTHENTICATED=true \
   uw-zulip-mcp
 ```
+
+**Authentication rule for network transports.** The server refuses to start
+when all of these are true: the transport is `http`, `streamable-http` or `sse`;
+the host is not a loopback address (`127.0.0.1`, `::1`, `localhost`); and no
+auth provider is set (`ZULIPCHAT_AUTH_MODE`). Without auth, anyone who can reach
+the port could call every tool as the server's Zulip account. To allow it
+anyway, pass `--allow-unauthenticated-network` or set
+`ZULIPCHAT_ALLOW_UNAUTHENTICATED=true`. Use this only when access is controlled
+outside the server: behind an authenticating reverse proxy, or with the port
+published only on the host's loopback (as in the Docker example). The server
+logs a loud warning when this is on.
 
 Connect your MCP client to `http://localhost:3000/mcp`.
 
