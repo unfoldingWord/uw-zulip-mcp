@@ -4,14 +4,21 @@
 
 | Version | Status |
 | --- | --- |
-| 0.7.x | Supported |
-| < 0.7.0 | Security fixes are not guaranteed |
+| 0.11.x | Supported |
+| < 0.11.0 | Security fixes are not guaranteed |
 
 ## Responsible disclosure
 
 Do not post vulnerabilities in public issues.
 
-Report privately to: `a.kougkas@gmail.com`
+Report privately to: **TODO: unfoldingWord security contact (not set yet).**
+
+<!--
+TODO(security-contact): a maintainer must add the unfoldingWord security
+contact here (a monitored email address, or GitHub private vulnerability
+reporting for this repository). The previous address belonged to the upstream
+author and must not be used for reports about this fork.
+-->
 
 Include:
 
