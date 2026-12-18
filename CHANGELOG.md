@@ -2,7 +2,7 @@
 
 All notable changes to ZulipChat MCP are documented in this file.
 
-## [Unreleased]
+## [0.12.0] - 2026-12-18
 
 ### Security
 - **Removed code execution through `eval()` in `conditional_action` (critical).** `execute_chain` ran the condition string with `eval()`, so a prompt-injected AI client could run shell commands on the server host (extended mode, not read-only). Conditions are now structured: `{"key": ..., "op": ..., "value": ...}` with ops `exists`, `not_exists`, `equals`, `not_equals`, `contains`, `len_gt`, `len_eq`. **Breaking:** string conditions are rejected with a `ValueError`. CI now fails on any `eval()` or `exec()` in `src/`.

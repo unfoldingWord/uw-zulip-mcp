@@ -4,8 +4,8 @@
 
 | Version | Status |
 | --- | --- |
-| 0.11.x | Supported |
-| < 0.11.0 | Security fixes are not guaranteed |
+| 0.12.x | Supported |
+| < 0.12.0 | Security fixes are not guaranteed |
 
 ## Responsible disclosure
 
