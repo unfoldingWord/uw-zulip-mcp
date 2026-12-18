@@ -76,7 +76,9 @@ class ConditionalActionCommand(_BaseConditional):
 def test_conditional_action_true_and_false_paths() -> None:
     ctx = DummyContext(data={"x": 2})
     tcmd, fcmd = DummyCommand("true"), DummyCommand("false")
-    cond = ConditionalActionCommand("context['x'] > 1", tcmd, fcmd)
+    cond = ConditionalActionCommand(
+        {"key": "x", "op": "equals", "value": 2}, tcmd, fcmd
+    )
     out = cond.execute(ctx, client=None)
     assert out["status"] == "true" and tcmd.called and not fcmd.called
 

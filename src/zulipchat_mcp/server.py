@@ -1,6 +1,7 @@
 """ZulipChat MCP Server - zuliprc-first configuration."""
 
 import argparse
+import ipaddress
 import os
 from collections.abc import AsyncIterator
 from typing import Any, Literal, cast
@@ -66,6 +67,17 @@ def _build_server_lifespan(config_manager: ConfigManager, enable_listener: bool)
             shutdown_service_manager()
 
     return server_lifespan
+
+
+def _is_loopback_host(host: str) -> bool:
+    """True when ``host`` only accepts connections from this machine."""
+    name = host.strip().strip("[]").lower()
+    if name == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
 
 
 def main() -> None:
@@ -150,6 +162,16 @@ def main() -> None:
         type=int,
         default=None,
         help="Port to listen on in SSE/HTTP mode (default: 3000, or MCP_PORT env var).",
+    )
+    parser.add_argument(
+        "--allow-unauthenticated-network",
+        action="store_true",
+        help=(
+            "Allow an HTTP/SSE server on a non-loopback host without an auth "
+            "provider (ZULIPCHAT_AUTH_MODE). Only for setups behind an "
+            "authenticating reverse proxy. Also: "
+            "ZULIPCHAT_ALLOW_UNAUTHENTICATED=true."
+        ),
     )
 
     args = parser.parse_args()
@@ -261,7 +283,55 @@ def main() -> None:
             "Auth ENABLED (%s) - clients must authenticate to reach this server",
             os.getenv("ZULIPCHAT_AUTH_MODE"),
         )
-    elif hosted:
+
+    transport = args.transport or os.getenv("ZULIPCHAT_TRANSPORT", "stdio")
+    if transport not in ("stdio", "sse", "http", "streamable-http"):
+        logger.error(
+            "Invalid transport %r; expected stdio, sse, http, or streamable-http",
+            transport,
+        )
+        return
+    transport = cast(Literal["stdio", "sse", "http", "streamable-http"], transport)
+    host = args.host or os.getenv("ZULIPCHAT_HOST", "127.0.0.1")
+
+    # Fail closed: a network server without an auth provider would let anyone
+    # who can reach the port call every tool as the server's Zulip account.
+    if transport != "stdio" and auth_provider is None and not _is_loopback_host(host):
+        if args.allow_unauthenticated_network or env_bool(
+            "ZULIPCHAT_ALLOW_UNAUTHENTICATED"
+        ):
+            logger.warning(
+                "SECURITY WARNING: serving %s on %s WITHOUT AUTHENTICATION "
+                "(--allow-unauthenticated-network / "
+                "ZULIPCHAT_ALLOW_UNAUTHENTICATED). Anyone who can reach this "
+                "port can call every tool. Only safe behind an authenticating "
+                "reverse proxy, or when the port is reachable only from this "
+                "host.",
+                transport,
+                host,
+            )
+        else:
+            logger.error(
+                "Refusing to start: %s transport on non-loopback host %r with "
+                "no auth provider. Set ZULIPCHAT_AUTH_MODE (google/oidc/jwt), "
+                "bind to 127.0.0.1, or - only behind an authenticating reverse "
+                "proxy - pass --allow-unauthenticated-network "
+                "(ZULIPCHAT_ALLOW_UNAUTHENTICATED=true).",
+                transport,
+                host,
+            )
+            return
+
+    # OAuth2-only hosted mode identifies users only from the OAuth token, so it
+    # cannot work without an auth provider. Fail closed (no escape flag).
+    if hosted and hosted_config.vault_enabled() and auth_provider is None:
+        logger.error(
+            "Refusing to start: OAuth2-only hosted mode needs an auth provider "
+            "to identify users. Set ZULIPCHAT_AUTH_MODE (google/oidc/jwt)."
+        )
+        return
+
+    if auth_provider is None and hosted:
         logger.warning(
             "Hosted mode without ZULIPCHAT_AUTH_MODE - the server relies "
             "solely on per-request Zulip credentials. Enable OAuth (jwt/"
@@ -304,12 +374,6 @@ def main() -> None:
         from .core.enrollment_routes import register_enrollment_routes
 
         register_enrollment_routes(mcp)
-        if auth_provider is None:
-            logger.error(
-                "OAuth2-only hosted mode needs an auth provider to identify "
-                "users. Set ZULIPCHAT_AUTH_MODE (google/oidc/jwt) or front the "
-                "server with an authenticating proxy."
-            )
         if hosted_config.public_base_url() is None:
             logger.warning(
                 "ZULIPCHAT_PUBLIC_URL is not set - enrollment links will be "
@@ -468,20 +532,11 @@ def main() -> None:
         sys.stderr.write("\n".join(lines) + "\n")
         sys.stderr.flush()
 
-    transport = args.transport or os.getenv("ZULIPCHAT_TRANSPORT", "stdio")
-    if transport not in ("stdio", "sse", "http", "streamable-http"):
-        logger.error(
-            "Invalid transport %r; expected stdio, sse, http, or streamable-http",
-            transport,
-        )
-        return
-    transport = cast(Literal["stdio", "sse", "http", "streamable-http"], transport)
     logger.info("Starting ZulipChat MCP server (transport=%s)...", transport)
 
     if transport == "stdio":
         mcp.run()
     else:
-        host = args.host or os.getenv("ZULIPCHAT_HOST", "127.0.0.1")
         port = args.port or config_manager.config.port  # MCP_PORT env var, default 3000
         # log_config=None stops Uvicorn installing its own handlers, so its
         # loggers propagate to our root handler and render as JSON like the rest.

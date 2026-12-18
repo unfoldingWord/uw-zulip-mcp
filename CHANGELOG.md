@@ -2,6 +2,15 @@
 
 All notable changes to ZulipChat MCP are documented in this file.
 
+## [0.12.0] - 2026-12-18
+
+### Security
+- **Removed code execution through `eval()` in `conditional_action` (critical).** `execute_chain` ran the condition string with `eval()`, so a prompt-injected AI client could run shell commands on the server host (extended mode, not read-only). Conditions are now structured: `{"key": ..., "op": ..., "value": ...}` with ops `exists`, `not_exists`, `equals`, `not_equals`, `contains`, `len_gt`, `len_eq`. **Breaking:** string conditions are rejected with a `ValueError`. CI now fails on any `eval()` or `exec()` in `src/`.
+- **Network transports now require authentication.** The server refuses to start on HTTP/SSE on a non-loopback host (such as `0.0.0.0`) without an auth provider (`ZULIPCHAT_AUTH_MODE`). Hosted mode with OpenBao/Vault and no auth provider now refuses to start too. **Breaking for the default Docker image:** set `ZULIPCHAT_AUTH_MODE`, or, only behind an authenticating reverse proxy or a loopback-only port, `--allow-unauthenticated-network` / `ZULIPCHAT_ALLOW_UNAUTHENTICATED=true`.
+- **The OAuth `email` claim is trusted only when `email_verified` is true.** A missing claim is rejected by default; set `ZULIPCHAT_AUTH_TRUST_UNVERIFIED_EMAIL=true` for identity providers that never send it. `google` mode is not affected. **Check `jwt`/`oidc` setups:** tokens without `email_verified` are now rejected.
+- Added a timeout to the direct file-upload request, and credentials are redacted from its error messages.
+- `SECURITY.md`: removed the upstream author's address as the report contact (a TODO placeholder awaits the unfoldingWord contact) and updated the supported versions to 0.11.x.
+
 ## [0.11.1] - 2026-12-09
 
 ### Security

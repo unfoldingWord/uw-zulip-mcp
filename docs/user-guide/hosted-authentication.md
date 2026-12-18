@@ -75,6 +75,17 @@ zulipchat-mcp --hosted --transport http --host 0.0.0.0 --port 3000
 
 Hosted mode requires a network transport and refuses to start on stdio.
 
+The server also refuses to start without an auth provider:
+
+- **Hosted mode with OpenBao/Vault** always needs `ZULIPCHAT_AUTH_MODE`. The
+  server learns who the user is only from the OAuth token, so there is no
+  override for this.
+- **Any HTTP/SSE server on a non-loopback host** (such as `0.0.0.0`) needs an
+  auth provider. `--allow-unauthenticated-network` (or
+  `ZULIPCHAT_ALLOW_UNAUTHENTICATED=true`) allows it for setups behind an
+  authenticating reverse proxy. This is a risk: anyone who reaches the port
+  can call every tool. The server logs a loud warning when it is on.
+
 ## OAuth 2.1 for the user → server hop
 
 Configured via `ZULIPCHAT_AUTH_MODE`:
@@ -95,6 +106,17 @@ in their OAuth token. For `google` and `oidc`, scopes default to
 token has no email claim, tool calls fail with "no authenticated identity" and
 the server logs the claims it did receive. For `jwt` mode, ensure your IdP puts
 `email` in the JWT.
+
+**The email must be verified.** The server trusts the `email` claim only when
+the token also has `email_verified` set to `true` (bool or the string
+`"true"`). Otherwise a user of an identity provider that allows unverified
+addresses could claim someone else's email and use that person's stored Zulip
+key. Google sets this claim, so `google` mode needs no change. If the claim is
+missing, the identity is rejected by default. For an identity provider that
+never sends `email_verified` (common with custom `jwt` setups), set
+`ZULIPCHAT_AUTH_TRUST_UNVERIFIED_EMAIL=true`. **This is a risk:** use it only
+when your provider issues verified emails only. An explicit
+`email_verified=false` is always rejected.
 
 ### Restricting who may use the server
 

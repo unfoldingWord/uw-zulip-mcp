@@ -7,7 +7,8 @@ uv run pytest -q -m "not slow and not integration"   # 651 tests
 uv run ruff check .                                   # Linting
 uv run mypy src                                       # Type checking (55 source files)
 uv run bandit -r src/zulipchat_mcp -ll -ii -q \
-  -s B110,B112,B311,B324,B307,B608                    # Security scan
+  -s B110,B112,B311,B324,B608                         # Security scan
+uv run bandit -r src/zulipchat_mcp -q -t B102,B307     # Block eval()/exec()
 ```
 
 ## Coverage gate

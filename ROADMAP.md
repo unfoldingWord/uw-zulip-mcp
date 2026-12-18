@@ -1,6 +1,16 @@
 # Roadmap
 
-## v0.11.1 (Current)
+## v0.12.0 (Current)
+
+Released 2026-12-18 — Docker image `unfoldingword/zulipchat-mcp`
+
+**Highlights:**
+- Security review fixes: removed code execution through `eval()` in `conditional_action` (now structured conditions)
+- Network transports (HTTP/SSE) on a non-loopback host refuse to start without an auth provider; hosted mode with a vault always needs one
+- The OAuth email is trusted only when `email_verified` is true
+- **Breaking:** string conditions are rejected; the Docker image needs `ZULIPCHAT_AUTH_MODE` (or the explicit escape flag); `jwt`/`oidc` tokens need `email_verified`
+
+## v0.11.1
 
 Released 2026-12-09 — Docker image `unfoldingword/zulipchat-mcp`
 
