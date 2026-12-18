@@ -65,9 +65,24 @@ def hosted_server():
 
     verifier = StaticTokenVerifier(
         tokens={
-            "tok-alice": {"client_id": "t", "scopes": [], "email": "alice@x.com"},
-            "tok-bob": {"client_id": "t", "scopes": [], "email": "bob@x.com"},
-            "tok-new": {"client_id": "t", "scopes": [], "email": "new@x.com"},
+            "tok-alice": {
+                "client_id": "t",
+                "scopes": [],
+                "email": "alice@x.com",
+                "email_verified": True,
+            },
+            "tok-bob": {
+                "client_id": "t",
+                "scopes": [],
+                "email": "bob@x.com",
+                "email_verified": True,
+            },
+            "tok-new": {
+                "client_id": "t",
+                "scopes": [],
+                "email": "new@x.com",
+                "email_verified": True,
+            },
         }
     )
     mcp = FastMCP("hosted-test", auth=verifier)

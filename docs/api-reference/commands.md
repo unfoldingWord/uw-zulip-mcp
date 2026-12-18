@@ -23,7 +23,7 @@ await execute_chain(
         {
             "type": "conditional_action",
             "params": {
-                "condition": "len(context.get('search_results', [])) > 0",
+                "condition": {"key": "search_results", "op": "len_gt", "value": 0},
                 "true_action": {
                     "type": "send_message",
                     "params": {
@@ -49,5 +49,15 @@ await execute_chain(
 ## Behavior notes
 
 - Command chains run with shared context.
-- `conditional_action` evaluates a Python expression against context.
+- `conditional_action` checks a structured condition against context:
+  `{"key": <context key>, "op": <op>, "value": <optional>}`.
+  - `exists` / `not_exists`: the key is set (not `None`) / not set.
+  - `equals` / `not_equals`: the value equals / does not equal `value`.
+  - `contains`: `value` is in the string, list or dict at `key`.
+  - `len_gt` / `len_eq`: the length at `key` is greater than / equal to `value`
+    (a non-negative integer).
+
+  A condition reads only one top-level context key. Free-text Python
+  expressions are rejected with a `ValueError`; they were removed because they
+  allowed code execution.
 - `search_messages` in chains adapts to current search tool behavior.

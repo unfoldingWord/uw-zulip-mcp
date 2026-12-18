@@ -104,7 +104,7 @@ execute_chain(
         {
             "type": "conditional_action",
             "params": {
-                "condition": "len(context['search_results']) > 0",
+                "condition": {"key": "search_results", "op": "len_gt", "value": 0},
                 "true_action": {"type": "send_message", "params": {...}},
             },
         },

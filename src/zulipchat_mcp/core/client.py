@@ -62,6 +62,10 @@ def _install_auth_failure_hook(client: Client, signal: "AuthFailureSignal") -> N
     client.do_api_query = wrapped  # type: ignore[method-assign]
 
 
+# (connect, read) timeout in seconds for the direct file-upload fallback.
+UPLOAD_TIMEOUT_SECONDS = (10, 120)
+
+
 @dataclass
 class ZulipMessage:
     """Represents a Zulip message."""
@@ -884,11 +888,30 @@ class ZulipClientWrapper:
         auth_bytes = base64.b64encode(auth_string.encode()).decode()
         headers = {"Authorization": f"Basic {auth_bytes}"}
 
-        response = requests.post(url, files=files, headers=headers)
+        try:
+            response = requests.post(
+                url,
+                files=files,
+                headers=headers,
+                timeout=UPLOAD_TIMEOUT_SECONDS,
+            )
+        except requests.Timeout:
+            return {
+                "result": "error",
+                "msg": (
+                    "Upload failed: the Zulip server did not respond in time "
+                    f"(connect {UPLOAD_TIMEOUT_SECONDS[0]}s, "
+                    f"read {UPLOAD_TIMEOUT_SECONDS[1]}s)."
+                ),
+            }
         if response.status_code == 200:
             return {"result": "success", **response.json()}
-        else:
-            return {"result": "error", "msg": f"Upload failed: {response.text}"}
+        # Never echo credentials back, even if a proxy reflects the request.
+        body = response.text
+        for secret in (auth_bytes, str(self.client.api_key)):
+            if secret:
+                body = body.replace(secret, "[REDACTED]")
+        return {"result": "error", "msg": f"Upload failed: {body}"}
 
     def get_daily_summary(
         self, streams: list[str] | None = None, hours_back: int = 24

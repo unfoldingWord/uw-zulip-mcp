@@ -160,15 +160,31 @@ Register with Claude Code:
 claude mcp add zulipchat --url http://127.0.0.1:3000/mcp
 ```
 
-**Docker** (binds to `0.0.0.0:3000` by default in the image):
+**Docker** (binds to `0.0.0.0:3000` by default in the image). Inside a
+container the server always listens on a non-loopback address, so it needs an
+auth provider (`ZULIPCHAT_AUTH_MODE`) or the explicit escape flag. For a local,
+single-user container, publish the port on the host's loopback only and set the
+escape flag:
 
 ```bash
-docker run -p 3000:3000 \
+docker run -p 127.0.0.1:3000:3000 \
   -e ZULIP_EMAIL=... \
   -e ZULIP_API_KEY=... \
   -e ZULIP_SITE=https://yourorg.zulipchat.com \
+  -e ZULIPCHAT_ALLOW_UNAUTHENTICATED=true \
   uw-zulip-mcp
 ```
+
+**Authentication rule for network transports.** The server refuses to start
+when all of these are true: the transport is `http`, `streamable-http` or `sse`;
+the host is not a loopback address (`127.0.0.1`, `::1`, `localhost`); and no
+auth provider is set (`ZULIPCHAT_AUTH_MODE`). Without auth, anyone who can reach
+the port could call every tool as the server's Zulip account. To allow it
+anyway, pass `--allow-unauthenticated-network` or set
+`ZULIPCHAT_ALLOW_UNAUTHENTICATED=true`. Use this only when access is controlled
+outside the server: behind an authenticating reverse proxy, or with the port
+published only on the host's loopback (as in the Docker example). The server
+logs a loud warning when this is on.
 
 Or override via environment variables without rebuilding:
 
@@ -234,6 +250,7 @@ Transport choices:
 | `--enable-listener` | Start message listener eagerly |
 | `--transport MODE` | Transport: `stdio` (default), `http`, `streamable-http`, `sse` |
 | `--host HOST` | Bind address for HTTP/SSE mode (default: `127.0.0.1`) |
+| `--allow-unauthenticated-network` | Allow HTTP/SSE on a non-loopback host without an auth provider. Only behind an authenticating proxy (also `ZULIPCHAT_ALLOW_UNAUTHENTICATED=true`) |
 | `--port PORT` | Listen port for HTTP/SSE mode (default: `3000`) |
 
 ## Development

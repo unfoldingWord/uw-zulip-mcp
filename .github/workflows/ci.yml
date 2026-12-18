@@ -176,6 +176,11 @@ jobs:
       - name: Security scan with bandit
         # -ll = medium+ severity, -ii = medium+ confidence
         # Skips: B110 (try/except/pass), B112 (try/except/continue),
-        #   B311 (pseudo-random), B324 (MD5 for caching), B307 (eval),
+        #   B311 (pseudo-random), B324 (MD5 for caching),
         #   B608 (SQL — DuckDB uses parameterized but bandit can't tell)
-        run: uv run bandit -r src/zulipchat_mcp -ll -ii -q -s B110,B112,B311,B324,B307,B608
+        run: uv run bandit -r src/zulipchat_mcp -ll -ii -q -s B110,B112,B311,B324,B608
+
+      - name: Block eval/exec in source
+        # Fails on any eval() (B307) or exec() (B102), at every severity and
+        # confidence level. eval() in conditional_action allowed code execution.
+        run: uv run bandit -r src/zulipchat_mcp -q -t B102,B307

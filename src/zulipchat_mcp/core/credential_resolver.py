@@ -10,6 +10,9 @@ enrollment link.
 
 from __future__ import annotations
 
+from typing import Any
+
+from ..utils.env import env_bool
 from ..utils.logging import get_logger
 from . import hosted_config, hosted_runtime
 from .request_credentials import RequestCredentials
@@ -38,8 +41,42 @@ class CredentialResolutionUnavailable(Exception):
     """Raised when the vault cannot be reached to resolve a key."""
 
 
+def _email_is_verified(claims: dict[str, Any]) -> bool:
+    """Check the ``email_verified`` claim before trusting ``email``.
+
+    True only for bool ``True`` or the string ``"true"`` (any case; Google's
+    tokeninfo sends a string). A missing (or null) claim is rejected unless
+    ZULIPCHAT_AUTH_TRUST_UNVERIFIED_EMAIL=true, for identity providers that
+    never send it.
+    """
+    verified = claims.get("email_verified")
+    if verified is None:
+        if env_bool("ZULIPCHAT_AUTH_TRUST_UNVERIFIED_EMAIL"):
+            return True
+        logger.warning(
+            "OAuth token has no 'email_verified' claim; rejecting the identity. "
+            "If your identity provider never sends this claim and only issues "
+            "verified emails, set ZULIPCHAT_AUTH_TRUST_UNVERIFIED_EMAIL=true."
+        )
+        return False
+    if verified is True:
+        return True
+    if isinstance(verified, str) and verified.strip().lower() == "true":
+        return True
+    logger.warning(
+        "OAuth token email is not verified (email_verified=%r); rejecting the "
+        "identity.",
+        verified,
+    )
+    return False
+
+
 def oauth_email() -> str | None:
-    """Email claim from the validated OAuth access token, if present."""
+    """Verified email claim from the validated OAuth access token, if present.
+
+    Returns None when there is no token, no ``email`` claim, or the email is
+    not verified (see ``_email_is_verified``).
+    """
     from fastmcp.server.dependencies import get_access_token
 
     try:
@@ -57,6 +94,8 @@ def oauth_email() -> str | None:
             "google/oidc) or ensure your IdP puts email in the token.",
             sorted(claims.keys()),
         )
+        return None
+    if not _email_is_verified(claims):
         return None
     return str(email).strip().lower()
 
