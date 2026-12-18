@@ -107,6 +107,17 @@ token has no email claim, tool calls fail with "no authenticated identity" and
 the server logs the claims it did receive. For `jwt` mode, ensure your IdP puts
 `email` in the JWT.
 
+**The email must be verified.** The server trusts the `email` claim only when
+the token also has `email_verified` set to `true` (bool or the string
+`"true"`). Otherwise a user of an identity provider that allows unverified
+addresses could claim someone else's email and use that person's stored Zulip
+key. Google sets this claim, so `google` mode needs no change. If the claim is
+missing, the identity is rejected by default. For an identity provider that
+never sends `email_verified` (common with custom `jwt` setups), set
+`ZULIPCHAT_AUTH_TRUST_UNVERIFIED_EMAIL=true`. **This is a risk:** use it only
+when your provider issues verified emails only. An explicit
+`email_verified=false` is always rejected.
+
 ### Restricting who may use the server
 
 Authentication (OAuth) decides who can *reach* the server; by itself it may
